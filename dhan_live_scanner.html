@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NT-BREAK Live Scanner — Dhan</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #060a0f;
+    --panel: #0d1520;
+    --border: #1a2a3a;
+    --green: #00ff88;
+    --red: #ff3355;
+    --yellow: #ffcc00;
+    --blue: #00aaff;
+    --muted: #4a6a8a;
+    --text: #c0d8f0;
+    --white: #eaf4ff;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    min-height: 100vh;
+  }
+  body::before {
+    content:'';
+    position:fixed; inset:0;
+    background-image:
+      linear-gradient(rgba(0,170,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,170,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events:none; z-index:0;
+  }
+  .container { position:relative; z-index:1; max-width:1300px; margin:0 auto; padding:24px 16px; }
+
+  /* HEADER */
+  header {
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom:24px; padding-bottom:16px; border-bottom:1px solid var(--border);
+    flex-wrap:wrap; gap:12px;
+  }
+  .logo { font-family:'Share Tech Mono',monospace; font-size:20px; color:var(--blue); letter-spacing:2px; text-shadow:0 0 20px rgba(0,170,255,0.5); }
+  .logo span { color:var(--green); }
+  .logo small { font-size:11px; color:var(--muted); display:block; letter-spacing:3px; margin-top:2px; }
+  .live-badge { display:flex; align-items:center; gap:8px; font-size:13px; font-family:'Share Tech Mono',monospace; }
+  .live-dot { width:8px; height:8px; border-radius:50%; background:var(--muted); box-shadow:0 0 10px var(--muted); }
+  .live-dot.on { background:var(--green); box-shadow:0 0 10px var(--green); animation:pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(0.8)} }
+
+  /* API SETUP BOX */
+  .setup-box {
+    background: linear-gradient(135deg, #0d1a2a, #0a1520);
+    border: 1px solid var(--blue);
+    border-radius: 10px;
+    padding: 28px;
+    margin-bottom: 24px;
+    box-shadow: 0 0 30px rgba(0,170,255,0.1);
+  }
+  .setup-box h2 { font-size:18px; color:var(--blue); letter-spacing:2px; margin-bottom:6px; }
+  .setup-box p  { font-size:13px; color:var(--muted); margin-bottom:20px; }
+  .form-row { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+  .form-group { flex:1; min-width:200px; }
+  .form-group label { display:block; font-size:11px; letter-spacing:2px; color:var(--muted); margin-bottom:6px; text-transform:uppercase; }
+  .form-group input {
+    width:100%; padding:10px 14px;
+    background:#060a0f; border:1px solid var(--border);
+    color:var(--white); font-family:'Share Tech Mono',monospace; font-size:13px;
+    border-radius:4px; outline:none; transition:border 0.2s;
+  }
+  .form-group input:focus { border-color:var(--blue); }
+  .form-group input::placeholder { color:var(--muted); }
+  .btn-connect {
+    padding:11px 28px; background:linear-gradient(135deg,#003a80,#005fcc);
+    border:1px solid var(--blue); color:#fff;
+    font-family:'Rajdhani',sans-serif; font-weight:700; font-size:15px;
+    letter-spacing:2px; border-radius:4px; cursor:pointer;
+    box-shadow:0 0 20px rgba(0,170,255,0.2); transition:all 0.2s;
+  }
+  .btn-connect:hover { box-shadow:0 0 30px rgba(0,170,255,0.5); }
+  .setup-note {
+    background: rgba(255,204,0,0.05);
+    border: 1px solid rgba(255,204,0,0.2);
+    border-radius:6px; padding:12px 16px; margin-top:16px;
+    font-size:12px; color:var(--yellow); line-height:1.7;
+  }
+  .setup-note strong { color:var(--yellow); }
+
+  /* STATUS BAR */
+  .status-bar {
+    display:flex; gap:10px; align-items:center;
+    margin-bottom:16px; flex-wrap:wrap;
+  }
+  .status-pill {
+    padding:5px 14px; border-radius:20px; font-size:12px;
+    font-family:'Share Tech Mono',monospace; letter-spacing:1px;
+    border:1px solid var(--border); color:var(--muted);
+  }
+  .status-pill.ok { border-color:rgba(0,255,136,0.4); color:var(--green); background:rgba(0,255,136,0.05); }
+  .status-pill.err { border-color:rgba(255,51,85,0.4); color:var(--red); background:rgba(255,51,85,0.05); }
+
+  /* CONTROLS */
+  .controls { display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap; align-items:center; }
+  .btn {
+    padding:9px 20px; border:1px solid var(--border); background:var(--panel);
+    color:var(--text); font-family:'Rajdhani',sans-serif; font-weight:600;
+    font-size:14px; cursor:pointer; border-radius:4px; letter-spacing:1px; transition:all 0.2s;
+  }
+  .btn:hover { border-color:var(--blue); color:var(--blue); }
+  .btn:disabled { opacity:0.3; cursor:not-allowed; }
+  .btn-scan {
+    background:linear-gradient(135deg,#003a80,#005fcc);
+    border-color:var(--blue); color:#fff; box-shadow:0 0 20px rgba(0,170,255,0.2);
+  }
+  .btn-scan:hover { box-shadow:0 0 30px rgba(0,170,255,0.5); color:#fff; }
+  .btn-scan.scanning { animation:scanAnim 1s infinite; }
+  @keyframes scanAnim { 0%,100%{box-shadow:0 0 20px rgba(0,170,255,0.2)} 50%{box-shadow:0 0 40px rgba(0,170,255,0.8)} }
+  .btn-stop { border-color:var(--red); color:var(--red); }
+  .btn-stop:hover { background:rgba(255,51,85,0.1); }
+  .refresh-select {
+    padding:9px 14px; background:var(--panel); border:1px solid var(--border);
+    color:var(--text); font-family:'Rajdhani',sans-serif; font-size:14px;
+    border-radius:4px; cursor:pointer;
+  }
+
+  /* SUMMARY */
+  .summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin-bottom:20px; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:14px; text-align:center; }
+  .card-val { font-family:'Share Tech Mono',monospace; font-size:28px; font-weight:bold; line-height:1; margin-bottom:4px; }
+  .card-label { font-size:11px; color:var(--muted); letter-spacing:2px; text-transform:uppercase; }
+  .card.buy { border-color:rgba(0,255,136,0.4); } .card.buy .card-val { color:var(--green); text-shadow:0 0 15px rgba(0,255,136,0.4); }
+  .card.sell { border-color:rgba(255,51,85,0.4); } .card.sell .card-val { color:var(--red); text-shadow:0 0 15px rgba(255,51,85,0.4); }
+  .card.neutral .card-val { color:var(--yellow); }
+  .card.total .card-val { color:var(--blue); }
+
+  /* FILTER */
+  .filter-tabs { display:flex; gap:4px; margin-bottom:14px; background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:4px; width:fit-content; }
+  .tab { padding:6px 16px; border-radius:4px; cursor:pointer; font-weight:600; font-size:14px; letter-spacing:1px; transition:all 0.2s; color:var(--muted); border:none; background:none; font-family:'Rajdhani',sans-serif; }
+  .tab.active { background:#1a2a3a; color:var(--white); }
+  .tab.active.all { color:var(--blue); } .tab.active.buy { color:var(--green); } .tab.active.sell { color:var(--red); }
+
+  /* TABLE */
+  .table-wrap { background:var(--panel); border:1px solid var(--border); border-radius:8px; overflow:hidden; overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:14px; min-width:700px; }
+  thead { background:#0a1825; border-bottom:1px solid var(--border); }
+  th { padding:11px 14px; text-align:left; font-size:10px; letter-spacing:2px; text-transform:uppercase; color:var(--muted); font-weight:600; font-family:'Share Tech Mono',monospace; }
+  tbody tr { border-bottom:1px solid rgba(26,42,58,0.6); transition:background 0.15s; }
+  tbody tr:hover { background:rgba(0,170,255,0.04); }
+  tbody tr:last-child { border-bottom:none; }
+  tbody tr.new-signal { animation:flashRow 1s ease; }
+  @keyframes flashRow { 0%{background:rgba(0,170,255,0.15)} 100%{background:transparent} }
+  td { padding:11px 14px; vertical-align:middle; }
+  .symbol { font-family:'Share Tech Mono',monospace; font-size:14px; color:var(--white); font-weight:bold; }
+  .symbol-sub { font-size:10px; color:var(--muted); margin-top:2px; }
+  .price { font-family:'Share Tech Mono',monospace; font-size:14px; color:var(--white); }
+  .change { font-family:'Share Tech Mono',monospace; font-size:12px; font-weight:600; }
+  .change.pos { color:var(--green); } .change.neg { color:var(--red); }
+  .tf-badges { display:flex; gap:4px; flex-wrap:wrap; }
+  .badge { padding:2px 7px; border-radius:3px; font-size:10px; font-weight:700; letter-spacing:1px; font-family:'Share Tech Mono',monospace; }
+  .badge.buy-b  { background:rgba(0,255,136,0.15); color:var(--green); border:1px solid rgba(0,255,136,0.3); }
+  .badge.sell-b { background:rgba(255,51,85,0.15);  color:var(--red);   border:1px solid rgba(255,51,85,0.3); }
+  .badge.neu-b  { background:rgba(74,106,138,0.15); color:var(--muted); border:1px solid rgba(74,106,138,0.3); }
+  .signal-pill { display:inline-block; padding:4px 14px; border-radius:4px; font-weight:700; font-size:13px; letter-spacing:2px; font-family:'Share Tech Mono',monospace; }
+  .signal-pill.BUY  { background:rgba(0,255,136,0.15); color:var(--green); border:1px solid rgba(0,255,136,0.4); }
+  .signal-pill.SELL { background:rgba(255,51,85,0.15);  color:var(--red);   border:1px solid rgba(255,51,85,0.4); }
+  .signal-pill.SCAN { background:rgba(74,106,138,0.1);  color:var(--muted); border:1px solid rgba(74,106,138,0.3); }
+  .strength-wrap { display:flex; align-items:center; gap:6px; }
+  .strength-bar  { flex:1; height:4px; background:var(--border); border-radius:2px; overflow:hidden; min-width:40px; }
+  .strength-fill { height:100%; border-radius:2px; transition:width 0.6s ease; }
+  .strength-num  { font-family:'Share Tech Mono',monospace; font-size:11px; color:var(--muted); width:22px; }
+  .empty-state { text-align:center; padding:50px 20px; color:var(--muted); }
+  .empty-state .icon { font-size:40px; margin-bottom:10px; opacity:0.4; }
+  .scan-line { display:none; height:2px; background:linear-gradient(90deg,transparent,var(--blue),transparent); overflow:hidden; }
+  .scan-line.active { display:block; animation:scanLine 1s linear infinite; }
+  @keyframes scanLine { from{transform:translateX(-100%)} to{transform:translateX(100%)} }
+  footer { margin-top:20px; text-align:center; font-size:11px; color:var(--muted); font-family:'Share Tech Mono',monospace; letter-spacing:1px; }
+
+  /* Log */
+  .log-box { background:#060a0f; border:1px solid var(--border); border-radius:6px; padding:12px; margin-top:16px; max-height:120px; overflow-y:auto; font-family:'Share Tech Mono',monospace; font-size:11px; color:var(--muted); }
+  .log-box .log-ok   { color:var(--green); }
+  .log-box .log-err  { color:var(--red); }
+  .log-box .log-info { color:var(--blue); }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      NT<span>-BREAK</span> LIVE SCANNER
+      <small>POWERED BY DHAN API</small>
+    </div>
+    <div class="live-badge">
+      <div class="live-dot" id="liveDot"></div>
+      <span id="statusText" style="color:var(--muted)">NOT CONNECTED</span>
+      &nbsp;|&nbsp;
+      <span id="timeDisplay" style="color:var(--text)">--:--:--</span>
+    </div>
+  </header>
+
+  <!-- API SETUP -->
+  <div class="setup-box" id="setupBox">
+    <h2>🔑 DHAN API SETUP</h2>
+    <p>ನಿಮ್ಮ Dhan API credentials enter ಮಾಡಿ — ಒಮ್ಮೆ connect ಆದರೆ live data ಬರುತ್ತದೆ</p>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Client ID</label>
+        <input type="text" id="clientId" placeholder="Dhan Client ID" />
+      </div>
+      <div class="form-group">
+        <label>Access Token</label>
+        <input type="password" id="accessToken" placeholder="Paste your Access Token" />
+      </div>
+    </div>
+    <button class="btn-connect" onclick="connectDhan()">⚡ CONNECT & START SCANNER</button>
+
+    <div class="setup-note">
+      <strong>📋 Dhan API Token ಹೇಗೆ ತೆಗೆದುಕೊಳ್ಳುವುದು?</strong><br>
+      1. <strong>dhanhq.co</strong> → Login → My Profile → API Access<br>
+      2. App create ಮಾಡಿ → <strong>Client ID</strong> ಮತ್ತು <strong>Access Token</strong> copy ಮಾಡಿ<br>
+      3. ಮೇಲೆ paste ಮಾಡಿ → Connect ಒತ್ತಿ<br>
+      <strong>⚠️ Token ಯಾರಿಗೂ share ಮಾಡಬೇಡಿ — ಇದು browser ನಲ್ಲೇ store ಆಗುತ್ತದೆ</strong>
+    </div>
+  </div>
+
+  <!-- STATUS -->
+  <div class="status-bar" id="statusBar" style="display:none">
+    <span class="status-pill ok" id="connPill">✓ CONNECTED</span>
+    <span class="status-pill" id="lastUpdatePill">Last update: --</span>
+    <span class="status-pill" id="errorPill" style="display:none"></span>
+  </div>
+
+  <!-- CONTROLS -->
+  <div class="controls" id="controlsBar" style="display:none">
+    <button class="btn btn-scan" id="scanBtn" onclick="runScan()">⟳ SCAN NOW</button>
+    <button class="btn btn-stop" id="stopBtn" onclick="stopAuto()" style="display:none">⏹ STOP AUTO</button>
+    <select class="refresh-select" id="refreshSelect">
+      <option value="0">Manual Only</option>
+      <option value="60">Auto — 1 min</option>
+      <option value="180">Auto — 3 min</option>
+      <option value="300">Auto — 5 min</option>
+    </select>
+    <button class="btn" onclick="disconnectDhan()">✕ Disconnect</button>
+  </div>
+
+  <!-- SUMMARY -->
+  <div class="summary" id="summaryBar" style="display:none">
+    <div class="card total"><div class="card-val" id="totalCount">0</div><div class="card-label">Scanned</div></div>
+    <div class="card buy"><div class="card-val" id="buyCount">0</div><div class="card-label">BUY</div></div>
+    <div class="card sell"><div class="card-val" id="sellCount">0</div><div class="card-label">SELL</div></div>
+    <div class="card neutral"><div class="card-val" id="neutCount">0</div><div class="card-label">Neutral</div></div>
+  </div>
+
+  <!-- FILTER -->
+  <div class="filter-tabs" id="filterBar" style="display:none">
+    <button class="tab active all" onclick="filterTable('ALL',this)">ALL</button>
+    <button class="tab buy"        onclick="filterTable('BUY',this)">BUY</button>
+    <button class="tab sell"       onclick="filterTable('SELL',this)">SELL</button>
+  </div>
+
+  <!-- SCAN LINE -->
+  <div class="scan-line" id="scanLine"></div>
+
+  <!-- TABLE -->
+  <div class="table-wrap" id="tableWrap" style="display:none">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th><th>Symbol</th><th>LTP</th><th>Change</th>
+          <th>4H / D / W / M</th><th>Strength</th><th>Signal</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody">
+        <tr><td colspan="7"><div class="empty-state">
+          <div class="icon">📡</div><p>SCAN NOW ಒತ್ತಿ</p>
+        </div></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- LOG -->
+  <div class="log-box" id="logBox" style="display:none"></div>
+
+  <footer>NT-BREAK LIVE SCANNER — DHAN API — NSE TOP 100</footer>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════
+//  NSE TOP 100 — Dhan security_id mapping
+//  security_id = Dhan's internal scrip code (NSE)
+// ════════════════════════════════════════════════════
+const NSE_STOCKS = [
+  {sym:"RELIANCE",   name:"Reliance Industries",    id:"2885"},
+  {sym:"TCS",        name:"Tata Consultancy",        id:"11536"},
+  {sym:"HDFCBANK",   name:"HDFC Bank",               id:"1333"},
+  {sym:"BHARTIARTL", name:"Bharti Airtel",           id:"10604"},
+  {sym:"ICICIBANK",  name:"ICICI Bank",              id:"4963"},
+  {sym:"INFOSYS",    name:"Infosys Ltd",             id:"1594"},
+  {sym:"SBIN",       name:"State Bank of India",     id:"3045"},
+  {sym:"HINDUNILVR", name:"Hindustan Unilever",      id:"1394"},
+  {sym:"ITC",        name:"ITC Ltd",                 id:"1660"},
+  {sym:"BAJFINANCE", name:"Bajaj Finance",           id:"317"},
+  {sym:"LT",         name:"Larsen & Toubro",         id:"11483"},
+  {sym:"KOTAKBANK",  name:"Kotak Mahindra Bank",     id:"1922"},
+  {sym:"MARUTI",     name:"Maruti Suzuki",           id:"10999"},
+  {sym:"TITAN",      name:"Titan Company",           id:"3506"},
+  {sym:"WIPRO",      name:"Wipro Ltd",               id:"3787"},
+  {sym:"AXISBANK",   name:"Axis Bank",               id:"5900"},
+  {sym:"ASIANPAINT", name:"Asian Paints",            id:"236"},
+  {sym:"HCLTECH",    name:"HCL Technologies",        id:"7229"},
+  {sym:"SUNPHARMA",  name:"Sun Pharmaceutical",      id:"3351"},
+  {sym:"BAJAJFINSV", name:"Bajaj Finserv",           id:"16675"},
+  {sym:"NESTLEIND",  name:"Nestle India",            id:"17963"},
+  {sym:"ULTRACEMCO", name:"UltraTech Cement",        id:"11532"},
+  {sym:"ADANIPORTS", name:"Adani Ports",             id:"15083"},
+  {sym:"POWERGRID",  name:"Power Grid Corp",         id:"14977"},
+  {sym:"NTPC",       name:"NTPC Ltd",                id:"11630"},
+  {sym:"ONGC",       name:"ONGC Ltd",                id:"2475"},
+  {sym:"TATAMOTORS", name:"Tata Motors",             id:"3456"},
+  {sym:"JSWSTEEL",   name:"JSW Steel",               id:"11723"},
+  {sym:"TATASTEEL",  name:"Tata Steel",              id:"3499"},
+  {sym:"COALINDIA",  name:"Coal India",              id:"20374"},
+  {sym:"TECHM",      name:"Tech Mahindra",           id:"13538"},
+  {sym:"HINDALCO",   name:"Hindalco Industries",     id:"1363"},
+  {sym:"BPCL",       name:"BPCL",                    id:"526"},
+  {sym:"CIPLA",      name:"Cipla Ltd",               id:"694"},
+  {sym:"DRREDDY",    name:"Dr Reddy's Labs",         id:"881"},
+  {sym:"EICHERMOT",  name:"Eicher Motors",           id:"910"},
+  {sym:"GRASIM",     name:"Grasim Industries",       id:"1232"},
+  {sym:"DIVISLAB",   name:"Divi's Laboratories",     id:"10243"},
+  {sym:"APOLLOHOSP", name:"Apollo Hospitals",        id:"157"},
+  {sym:"ADANIENT",   name:"Adani Enterprises",       id:"25"},
+  {sym:"TATACONSUM", name:"Tata Consumer Products",  id:"3432"},
+  {sym:"HEROMOTOCO", name:"Hero MotoCorp",           id:"1348"},
+  {sym:"BRITANNIA",  name:"Britannia Industries",    id:"547"},
+  {sym:"INDUSINDBK", name:"IndusInd Bank",           id:"5258"},
+  {sym:"SBILIFE",    name:"SBI Life Insurance",      id:"21808"},
+  {sym:"HDFCLIFE",   name:"HDFC Life Insurance",     id:"119995"},
+  {sym:"M&M",        name:"Mahindra & Mahindra",     id:"2031"},
+  {sym:"BAJAJ-AUTO", name:"Bajaj Auto",              id:"16669"},
+  {sym:"UPL",        name:"UPL Ltd",                 id:"11287"},
+  {sym:"VEDL",       name:"Vedanta Ltd",             id:"3063"},
+  {sym:"SIEMENS",    name:"Siemens India",           id:"3150"},
+  {sym:"HAVELLS",    name:"Havells India",           id:"430"},
+  {sym:"PIDILITIND", name:"Pidilite Industries",     id:"2664"},
+  {sym:"DMART",      name:"Avenue Supermarts",       id:"121901"},
+  {sym:"MARICO",     name:"Marico Ltd",              id:"4067"},
+  {sym:"GODREJCP",   name:"Godrej Consumer",         id:"10099"},
+  {sym:"BERGEPAINT", name:"Berger Paints",           id:"404"},
+  {sym:"MUTHOOTFIN", name:"Muthoot Finance",         id:"143145"},
+  {sym:"CHOLAFIN",   name:"Cholamandalam Fin",       id:"685"},
+  {sym:"LUPIN",      name:"Lupin Ltd",               id:"10440"},
+  {sym:"TORNTPHARM", name:"Torrent Pharma",          id:"3518"},
+  {sym:"AUROPHARMA", name:"Aurobindo Pharma",        id:"275"},
+  {sym:"COLPAL",     name:"Colgate-Palmolive",       id:"742"},
+  {sym:"DABUR",      name:"Dabur India",             id:"820"},
+  {sym:"MPHASIS",    name:"Mphasis Ltd",             id:"4487"},
+  {sym:"PERSISTENT", name:"Persistent Systems",      id:"4965"},
+  {sym:"LTIM",       name:"LTIMindtree",             id:"17818"},
+  {sym:"COFORGE",    name:"Coforge Ltd",             id:"3981"},
+  {sym:"ZOMATO",     name:"Zomato Ltd",              id:"5097"},
+  {sym:"IRCTC",      name:"IRCTC Ltd",               id:"4338"},
+  {sym:"HAL",        name:"Hindustan Aeronautics",   id:"2303"},
+  {sym:"BEL",        name:"Bharat Electronics",      id:"383"},
+  {sym:"BHEL",       name:"Bharat Heavy Elec",       id:"438"},
+  {sym:"GAIL",       name:"GAIL India",              id:"1209"},
+  {sym:"IOC",        name:"Indian Oil Corp",         id:"1624"},
+  {sym:"HPCL",       name:"HPCL",                    id:"1406"},
+  {sym:"RECLTD",     name:"REC Ltd",                 id:"134091"},
+  {sym:"PFC",        name:"Power Finance Corp",      id:"14299"},
+  {sym:"IRFC",       name:"IRFC Ltd",                id:"5051"},
+  {sym:"CANBK",      name:"Canara Bank",             id:"10794"},
+  {sym:"BANKBARODA", name:"Bank of Baroda",          id:"1452"},
+  {sym:"PNB",        name:"Punjab National Bank",    id:"10666"},
+  {sym:"IDFCFIRSTB", name:"IDFC First Bank",         id:"11957"},
+  {sym:"FEDERALBNK", name:"Federal Bank",            id:"1023"},
+  {sym:"BANDHANBNK", name:"Bandhan Bank",            id:"2263"},
+  {sym:"LICI",       name:"LIC of India",            id:"6705"},
+  {sym:"ICICIGI",    name:"ICICI Lombard",           id:"15083"},
+  {sym:"PIIND",      name:"PI Industries",           id:"2664"},
+  {sym:"JUBLFOOD",   name:"Jubilant FoodWorks",      id:"18096"},
+  {sym:"TRENT",      name:"Trent Ltd",               id:"3519"},
+  {sym:"OBEROIRLTY", name:"Oberoi Realty",           id:"20242"},
+  {sym:"DLF",        name:"DLF Ltd",                 id:"14732"},
+  {sym:"NYKAA",      name:"FSN E-Commerce (Nykaa)",  id:"5985"},
+  {sym:"POLICYBZR",  name:"PB Fintech",              id:"7115"},
+  {sym:"PAYTM",      name:"One97 Communications",    id:"6705"},
+  {sym:"UNIONBANK",  name:"Union Bank of India",     id:"10754"},
+  {sym:"EMAMILTD",   name:"Emami Ltd",               id:"3028"},
+  {sym:"PAGEIND",    name:"Page Industries",         id:"14413"},
+  {sym:"BIOCON",     name:"Biocon Ltd",              id:"2377"},
+];
+
+// ════════════════════════════════════════════════════
+//  NT-BREAK SIGNAL ENGINE (SMMA based)
+// ════════════════════════════════════════════════════
+function smma(closes, len) {
+  if (closes.length < len) return null;
+  let val = closes.slice(0, len).reduce((a,b)=>a+b,0) / len;
+  for (let i = len; i < closes.length; i++)
+    val = (val * (len-1) + closes[i]) / len;
+  return val;
+}
+
+function computeNTBreak(candles4H, candlesD, candlesW, candlesM, smmaLen=2, bufTicks=5, skipCount=5, mintick=0.05) {
+  const gap = mintick * bufTicks;
+  function tfSignal(candles) {
+    if (!candles || candles.length < smmaLen + skipCount + 2) return 'SCAN';
+    const closes = candles.map(c=>c.close);
+    let lastRaw = 999, signal = 'SCAN';
+    for (let i = smmaLen; i < candles.length; i++) {
+      const slice = closes.slice(0, i+1);
+      const mv = smma(slice, smmaLen);
+      if (!mv) continue;
+      const prev = smma(closes.slice(0, i), smmaLen);
+      if (!prev) continue;
+      const isNTBull = candles[i-1].low  > (prev + gap);
+      const isNTBear = candles[i-1].high < (prev - gap);
+      const rawL = isNTBull && candles[i].low  < candles[i-1].low;
+      const rawH = isNTBear && candles[i].high > candles[i-1].high;
+      if (rawL && lastRaw > skipCount) { signal='SELL'; lastRaw=0; }
+      else if (rawH && lastRaw > skipCount) { signal='BUY'; lastRaw=0; }
+      else { lastRaw++; }
+    }
+    return signal;
+  }
+  const tf4H = tfSignal(candles4H);
+  const tfD  = tfSignal(candlesD);
+  const tfW  = tfSignal(candlesW);
+  const tfM  = tfSignal(candlesM);
+  const tfs  = [tf4H, tfD, tfW, tfM];
+  const buys  = tfs.filter(x=>x==='BUY').length;
+  const sells = tfs.filter(x=>x==='SELL').length;
+  let overall = 'SCAN';
+  if (buys>=2 && buys>sells) overall='BUY';
+  if (sells>=2 && sells>buys) overall='SELL';
+  return { tfs, overall, buyCount:buys, sellCount:sells };
+}
+
+// ════════════════════════════════════════════════════
+//  DHAN API CALLS
+// ════════════════════════════════════════════════════
+let CLIENT_ID = '', ACCESS_TOKEN = '';
+const DHAN_BASE = 'https://api.dhan.co';
+
+async function dhanGet(path) {
+  const r = await fetch(DHAN_BASE + path, {
+    headers: {
+      'access-token': ACCESS_TOKEN,
+      'client-id': CLIENT_ID,
+      'Content-Type': 'application/json'
+    }
+  });
+  if (!r.ok) throw new Error(`Dhan API error: ${r.status}`);
+  return r.json();
+}
+
+async function dhanPost(path, body) {
+  const r = await fetch(DHAN_BASE + path, {
+    method: 'POST',
+    headers: {
+      'access-token': ACCESS_TOKEN,
+      'client-id': CLIENT_ID,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) throw new Error(`Dhan API error: ${r.status} ${await r.text()}`);
+  return r.json();
+}
+
+// Fetch candle data for one stock one TF
+async function fetchCandles(securityId, tf) {
+  // tf: '4H' | 'D' | 'W' | 'M'
+  const today = new Date();
+  const fmt = d => d.toISOString().split('T')[0];
+  let fromDate, toDate = fmt(today);
+  let interval;
+
+  if (tf === '4H') {
+    // Intraday: last 30 days, interval 240 min
+    const from = new Date(today); from.setDate(from.getDate()-30);
+    fromDate = fmt(from); interval = '240';
+    const body = { securityId, exchangeSegment:'NSE_EQ', instrument:'EQUITY', interval, fromDate, toDate };
+    const d = await dhanPost('/v2/charts/intraday', body);
+    return parseIntraday(d);
+  } else {
+    // Historical daily/weekly/monthly
+    const days = tf==='D' ? 200 : tf==='W' ? 500 : 1500;
+    const from = new Date(today); from.setDate(from.getDate()-days);
+    fromDate = fmt(from);
+    const tfMap = { D:'D', W:'W', M:'M' };
+    const body = { securityId, exchangeSegment:'NSE_EQ', instrument:'EQUITY', expiryCode:0, fromDate, toDate };
+    const d = await dhanPost(`/v2/charts/historical`, { ...body, type: tfMap[tf] });
+    return parseHistorical(d);
+  }
+}
+
+function parseIntraday(d) {
+  if (!d || !d.open) return [];
+  return d.open.map((_,i) => ({
+    open:  d.open[i],  high:  d.high[i],
+    low:   d.low[i],   close: d.close[i],
+    ts:    d.timestamp[i]
+  }));
+}
+
+function parseHistorical(d) {
+  if (!d || !d.open) return [];
+  return d.open.map((_,i) => ({
+    open:  d.open[i],  high:  d.high[i],
+    low:   d.low[i],   close: d.close[i],
+    ts:    d.timestamp[i]
+  }));
+}
+
+// Get LTP for a stock
+async function fetchLTP(securityId) {
+  try {
+    const d = await dhanPost('/v2/marketfeed/ltp', {
+      NSE_EQ: [parseInt(securityId)]
+    });
+    const key = Object.keys(d.data || {})[0];
+    return d.data?.[key]?.last_price ?? null;
+  } catch { return null; }
+}
+
+// ════════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════════
+let connected = false;
+let allRows    = [];
+let activeFilter = 'ALL';
+let autoTimer  = null;
+let isScanning = false;
+
+// ════════════════════════════════════════════════════
+//  CONNECT
+// ════════════════════════════════════════════════════
+async function connectDhan() {
+  CLIENT_ID    = document.getElementById('clientId').value.trim();
+  ACCESS_TOKEN = document.getElementById('accessToken').value.trim();
+  if (!CLIENT_ID || !ACCESS_TOKEN) { addLog('Client ID ಮತ್ತು Access Token enter ಮಾಡಿ', 'err'); return; }
+
+  addLog('Dhan API connect ಆಗುತ್ತಿದೆ...', 'info');
+  try {
+    // Simple validation — fetch fund summary
+    await dhanGet('/v2/fundlimit');
+    connected = true;
+    document.getElementById('setupBox').style.display    = 'none';
+    document.getElementById('statusBar').style.display   = 'flex';
+    document.getElementById('controlsBar').style.display = 'flex';
+    document.getElementById('summaryBar').style.display  = 'grid';
+    document.getElementById('filterBar').style.display   = 'flex';
+    document.getElementById('tableWrap').style.display   = 'block';
+    document.getElementById('logBox').style.display      = 'block';
+    document.getElementById('liveDot').classList.add('on');
+    document.getElementById('statusText').textContent    = 'CONNECTED';
+    document.getElementById('statusText').style.color    = 'var(--green)';
+    addLog('✓ Dhan API connected successfully!', 'ok');
+    runScan();
+  } catch(e) {
+    addLog('❌ Connect ಆಗಲಿಲ್ಲ: ' + e.message, 'err');
+    addLog('Token correct ಇದೆಯಾ ಎಂದು check ಮಾಡಿ', 'info');
+  }
+}
+
+function disconnectDhan() {
+  stopAuto();
+  connected = false;
+  CLIENT_ID = ''; ACCESS_TOKEN = '';
+  document.getElementById('setupBox').style.display    = 'block';
+  document.getElementById('statusBar').style.display   = 'none';
+  document.getElementById('controlsBar').style.display = 'none';
+  document.getElementById('summaryBar').style.display  = 'none';
+  document.getElementById('filterBar').style.display   = 'none';
+  document.getElementById('tableWrap').style.display   = 'none';
+  document.getElementById('logBox').style.display      = 'none';
+  document.getElementById('liveDot').classList.remove('on');
+  document.getElementById('statusText').textContent    = 'NOT CONNECTED';
+  document.getElementById('statusText').style.color    = 'var(--muted)';
+  document.getElementById('clientId').value = '';
+  document.getElementById('accessToken').value = '';
+}
+
+// ════════════════════════════════════════════════════
+//  SCAN
+// ════════════════════════════════════════════════════
+async function runScan() {
+  if (isScanning || !connected) return;
+  isScanning = true;
+
+  const btn = document.getElementById('scanBtn');
+  const sl  = document.getElementById('scanLine');
+  btn.textContent = '⟳ SCANNING...';
+  btn.classList.add('scanning');
+  sl.classList.add('active');
+  addLog(`Scan start — ${NSE_STOCKS.length} stocks check ಆಗುತ್ತಿದೆ...`, 'info');
+
+  const results = [];
+
+  for (let i = 0; i < NSE_STOCKS.length; i++) {
+    const s = NSE_STOCKS[i];
+    try {
+      const [c4H, cD, cW, cM, ltp] = await Promise.all([
+        fetchCandles(s.id, '4H'),
+        fetchCandles(s.id, 'D'),
+        fetchCandles(s.id, 'W'),
+        fetchCandles(s.id, 'M'),
+        fetchLTP(s.id)
+      ]);
+
+      const sig   = computeNTBreak(c4H, cD, cW, cM);
+      const price = ltp ?? (cD.length ? cD[cD.length-1].close : 0);
+      const prev  = cD.length >= 2 ? cD[cD.length-2].close : price;
+      const chg   = prev ? ((price - prev) / prev * 100) : 0;
+
+      results.push({ ...s, price, chg, ...sig });
+      if (sig.overall !== 'SCAN')
+        addLog(`${s.sym} → ${sig.overall}`, sig.overall==='BUY'?'ok':'err');
+
+    } catch(e) {
+      addLog(`${s.sym}: ${e.message}`, 'err');
+    }
+
+    // Update every 10 stocks
+    if ((i+1) % 10 === 0) {
+      allRows = [...results].sort((a,b)=>({BUY:0,SELL:1,SCAN:2}[a.overall]-{BUY:0,SELL:1,SCAN:2}[b.overall]));
+      updateSummary(); renderTable();
+      addLog(`Progress: ${i+1}/${NSE_STOCKS.length}`, 'info');
+    }
+  }
+
+  allRows = results.sort((a,b)=>({BUY:0,SELL:1,SCAN:2}[a.overall]-{BUY:0,SELL:1,SCAN:2}[b.overall]));
+  updateSummary(); renderTable();
+
+  document.getElementById('lastUpdatePill').textContent =
+    'Last update: ' + new Date().toLocaleTimeString('en-IN');
+  addLog(`✓ Scan complete — BUY:${allRows.filter(r=>r.overall==='BUY').length} SELL:${allRows.filter(r=>r.overall==='SELL').length}`, 'ok');
+
+  btn.textContent = '⟳ SCAN NOW';
+  btn.classList.remove('scanning');
+  sl.classList.remove('active');
+  isScanning = false;
+
+  // Auto refresh
+  const interval = parseInt(document.getElementById('refreshSelect').value);
+  if (interval > 0) startAuto(interval);
+}
+
+function startAuto(seconds) {
+  stopAuto();
+  document.getElementById('stopBtn').style.display = 'inline-block';
+  autoTimer = setInterval(() => { if (!isScanning) runScan(); }, seconds * 1000);
+  addLog(`Auto-refresh every ${seconds}s started`, 'info');
+}
+
+function stopAuto() {
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+  document.getElementById('stopBtn').style.display = 'none';
+}
+
+// ════════════════════════════════════════════════════
+//  RENDER
+// ════════════════════════════════════════════════════
+function updateSummary() {
+  const buys  = allRows.filter(r=>r.overall==='BUY').length;
+  const sells = allRows.filter(r=>r.overall==='SELL').length;
+  const neut  = allRows.filter(r=>r.overall==='SCAN').length;
+  document.getElementById('totalCount').textContent = allRows.length;
+  document.getElementById('buyCount').textContent   = buys;
+  document.getElementById('sellCount').textContent  = sells;
+  document.getElementById('neutCount').textContent  = neut;
+}
+
+function filterTable(f, el) {
+  activeFilter = f;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  renderTable();
+}
+
+function renderTable() {
+  const body = document.getElementById('tableBody');
+  const rows = allRows.filter(r => activeFilter==='ALL' ? true : r.overall===activeFilter);
+  if (!rows.length) {
+    body.innerHTML = `<tr><td colspan="7"><div class="empty-state"><div class="icon">🔍</div><p>No ${activeFilter} signals</p></div></td></tr>`;
+    return;
+  }
+  body.innerHTML = rows.map((r, idx) => {
+    const chgCls = r.chg>=0 ? 'pos' : 'neg';
+    const chgStr = (r.chg>=0?'+':'') + r.chg.toFixed(2)+'%';
+    const labels = ['4H','D','W','M'];
+    const badges = r.tfs.map((t,i)=>{
+      const cls = t==='BUY'?'buy-b':t==='SELL'?'sell-b':'neu-b';
+      return `<span class="badge ${cls}">${labels[i]}:${t}</span>`;
+    }).join('');
+    const str = Math.max(r.buyCount, r.sellCount);
+    const fc  = r.overall==='BUY'?'var(--green)':r.overall==='SELL'?'var(--red)':'var(--muted)';
+    const pr  = r.price>=100 ? '₹'+r.price.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}) : r.price.toFixed(2);
+    return `<tr>
+      <td style="color:var(--muted);font-family:'Share Tech Mono',monospace;font-size:12px">${idx+1}</td>
+      <td><div class="symbol">${r.sym}</div><div class="symbol-sub">${r.name}</div></td>
+      <td><div class="price">${pr}</div></td>
+      <td><div class="change ${chgCls}">${chgStr}</div></td>
+      <td><div class="tf-badges">${badges}</div></td>
+      <td><div class="strength-wrap">
+        <div class="strength-bar"><div class="strength-fill" style="width:${str/4*100}%;background:${fc}"></div></div>
+        <div class="strength-num">${str}/4</div>
+      </div></td>
+      <td><span class="signal-pill ${r.overall}">${r.overall}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+// ════════════════════════════════════════════════════
+//  LOG
+// ════════════════════════════════════════════════════
+function addLog(msg, type='info') {
+  const box = document.getElementById('logBox');
+  const cls = type==='ok'?'log-ok':type==='err'?'log-err':'log-info';
+  const t   = new Date().toLocaleTimeString('en-IN',{hour12:false});
+  box.innerHTML += `<div class="${cls}">[${t}] ${msg}</div>`;
+  box.scrollTop = box.scrollHeight;
+}
+
+// CLOCK
+setInterval(()=>{
+  document.getElementById('timeDisplay').textContent =
+    new Date().toLocaleTimeString('en-IN',{hour12:false});
+}, 1000);
+</script>
+</body>
+</html>
